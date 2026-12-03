@@ -588,12 +588,8 @@
       spinBtn.disabled = state.isSpinning || state.credits < state.bet;
       betSelect.disabled = state.isSpinning;
     }
-      multiplierValueEl.textContent = 'Kolo 1×–500×';
 
-      // Tlačítko aktivní jen když je dost kreditů na sázku
-      spinBtn.disabled = state.isSpinning || state.credits < state.bet;
-      betSelect.disabled = state.isSpinning;
-    }
+    multiplierValueEl.textContent = 'Kolo 1×–500×';
 
 
     async function spinMultiplierWheel(result) {
