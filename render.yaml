@@ -1,0 +1,56 @@
+# Render Blueprint – https://render.com/docs/blueprint-spec
+#
+# Free plán je vhodný na testování (web se po nečinnosti uspí a free Postgres
+# má omezenou životnost). Pro produkci změň plan u služby i databáze na placený.
+services:
+  - type: web
+    name: faucet-slots
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      - key: DATABASE_URL
+        fromDatabase:
+          name: faucet-slots-db
+          property: connectionString
+
+      # Render hodnotu vygeneruje sám.
+      - key: SESSION_SECRET
+        generateValue: true
+
+      - key: STARTING_CREDITS
+        value: "50"
+
+      # Kolik kreditů hráč dostane za 1 USDT vkladu.
+      - key: CREDITS_PER_USDT
+        value: "10000000"
+
+      # Kolik kreditů stojí 1 satoshi výběru (musí odpovídat klientovi).
+      - key: CREDITS_PER_SATOSHI
+        value: "10000"
+
+      - key: FAUCETPAY_CURRENCY
+        value: BTC
+
+      # Doplň ručně v Render dashboardu (Settings → Environment).
+      # Bez těchto hodnot se vklady/výběry jen elegantně vypnou.
+      - key: FAUCETPAY_MERCHANT_USERNAME
+        sync: false
+
+      - key: FAUCETPAY_API_KEY
+        sync: false
+
+databases:
+  - name: faucet-slots-db
+    plan: free
+    region: frankfurt
+    databaseName: faucet_slots
+    user: faucet_slots

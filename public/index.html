@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faucet Slots – 5×5 Match-3 Jackpot</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+      background: #0b0e14; color: #e5e9f0; min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center; padding: 1rem;
+    }
+    h1 {
+      font-size: 1.8rem; letter-spacing: 2px; text-transform: uppercase;
+      background: linear-gradient(90deg, #f7b731, #f39c12);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 0.25rem;
+    }
+    .subtitle { font-size: 0.85rem; color: #8892a8; margin-bottom: 1rem; text-align: center; }
+    .container { width: 100%; max-width: 900px; display: flex; flex-direction: column; gap: 1rem; }
+
+    .top-panel {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem;
+      background: #151b26; border-radius: 12px; padding: 0.9rem 1.2rem; border: 1px solid #232b3b;
+    }
+    .balance-box { display: flex; flex-direction: column; }
+    .balance-box .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: #8892a8; }
+    .balance-box .value { font-size: 1.3rem; font-weight: 700; color: #f7b731; }
+    .balance-box .sub { font-size: 0.75rem; color: #6c7a92; }
+    .health-box {
+      display: flex; align-items: center; gap: 0.6rem; background: #1e2635;
+      padding: 0.5rem 1rem; border-radius: 30px; border: 1px solid #2e3a4f;
+    }
+    .health-dot {
+      width: 12px; height: 12px; border-radius: 50%; background: #2ecc71;
+      box-shadow: 0 0 8px #2ecc71; transition: 0.3s;
+    }
+    .health-dot.offline { background: #e74c3c; box-shadow: 0 0 8px #e74c3c; }
+    .health-text { font-size: 0.8rem; font-weight: 600; color: #2ecc71; }
+    .health-text.offline { color: #e74c3c; }
+
+    .game-area {
+      background: #151b26; border-radius: 16px; padding: 1rem;
+      border: 1px solid #232b3b; display: flex; flex-direction: column; gap: 0.8rem;
+    }
+    .grid-stage { position:relative; width:100%; max-width:500px; margin:0 auto; }
+    .jackpot-meter {
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:.15rem; width:100%; margin:0 auto .65rem; padding:.65rem 1rem;
+      border:1px solid #d4a017; border-radius:12px;
+      background:linear-gradient(110deg,#352608,#76500b,#352608);
+      box-shadow:inset 0 0 18px #f7b73122, 0 3px 14px #0006;
+      text-align:center;
+    }
+    .jackpot-label { color:#ffe08a; font-size:.72rem; font-weight:900; letter-spacing:2px; }
+    #jackpotAmount { color:#fff1b8; font-size:clamp(1.35rem,4vw,2rem); font-weight:1000; text-shadow:0 2px 8px #f39c1266; }
+    .jackpot-meter small { color:#e4c77c; font-size:.68rem; }
+    .jackpot-meter.hit { animation: jackpotPulse .55s ease-in-out 3; }
+    @keyframes jackpotPulse { 50% { transform:scale(1.035); filter:brightness(1.6); } }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+      aspect-ratio: 1 / 1; width: 100%; margin: 0 auto;
+    }
+    .wheel-overlay {
+      position:absolute; inset:0; z-index:20; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:.7rem; padding:1rem;
+      border-radius:14px; background:rgba(7,11,19,.94); border:2px solid #f7b731;
+      box-shadow:0 0 35px #f7b73155; opacity:0; visibility:hidden;
+      transition:opacity .25s ease, visibility .25s ease;
+    }
+    .wheel-overlay.show { opacity:1; visibility:visible; }
+    .wheel-overlay .wheel-title { font-size:clamp(.85rem,2.5vw,1.15rem); }
+    .wheel-overlay .wheel { width:clamp(150px,34vw,220px); height:clamp(150px,34vw,220px); }
+    .wheel-overlay .wheel-face { inset:0; }
+    .wheel-overlay .wheel-center { width:64px; height:64px; font-size:1.35rem; }
+    .wheel-overlay .wheel-number { transform-origin:center; font-size:11px; }
+    .wheel-overlay .wheel-result { font-size:1.1rem; text-align:center; }
+    .overlay-win { color:#2ecc71; font-size:clamp(1.3rem,5vw,2.5rem); font-weight:900;
+      text-align:center; text-shadow:0 0 18px #2ecc7180; min-height:1.4em; }
+    .overlay-caption { color:#c7cfdd; font-size:.8rem; text-align:center; }
+    .cell {
+      background: #1e2635; border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; font-size: 2.2rem; font-weight: 700;
+      border: 2px solid #2e3a4f; transition: background 0.15s, border-color 0.15s;
+      user-select: none; position: relative; overflow: hidden;
+      will-change: transform, opacity;
+    }
+    .cell.wild { border-color: #f1c40f; box-shadow: inset 0 0 15px rgba(241,196,15,0.4); }
+
+    .cell.winning {
+      animation: pulse 0.25s ease;
+      box-shadow: 0 0 24px rgba(241, 196, 15, 0.9), 0 0 12px rgba(46, 204, 113, 0.7) inset;
+      border-color: #2ecc71;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+    .cell.popping {
+      animation: popAway 0.35s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+    }
+    @keyframes popAway {
+      0% { transform: scale(1) rotate(0deg); opacity: 1; background: #2a3a2a; }
+      40% { transform: scale(1.3) rotate(8deg); opacity: 1; background: #f7b731; }
+      100% { transform: scale(0) rotate(50deg); opacity: 0; background: #f7b731; }
+    }
+
+    .cell.cell-drop {
+      animation: dropIn 0.35s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    @keyframes dropIn {
+      0% { transform: translateY(-140%) scale(0.6); opacity: 0; }
+      60% { opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    .cell.spinning { animation: shake 0.1s infinite; }
+    @keyframes shake {
+      0% { transform: translate(0,0); } 25% { transform: translate(-2px,1px); }
+      50% { transform: translate(2px,-1px); } 75% { transform: translate(-1px,-2px); }
+      100% { transform: translate(1px,2px); }
+    }
+
+    .controls {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.8rem;
+    }
+    .spin-column {
+      display: flex; flex-direction: column; align-items: center; gap: 0.55rem;
+      min-width: 150px;
+    }
+    .spin-balance { align-items: center; text-align: center; }
+    .auto-spin-btn { background: linear-gradient(180deg, #34495e, #223247); color: #fff; border: 1px solid #52657d; font-size: 0.88rem; padding: 0.65rem 1rem; width: 100%; }
+    .auto-spin-btn.active { background: linear-gradient(180deg, #c0392b, #922b21); border-color: #e74c3c; }
+    .sound-note { color: #6c7a92; font-size: 0.68rem; text-align: center; }
+    .spin-balance .value { font-size: 1.15rem; }
+    .spin-balance .sub { font-size: 0.7rem; }
+    button {
+      background: linear-gradient(180deg, #f7b731, #e67e22); border: none; color: #0b0e14;
+      font-weight: 700; font-size: 1rem; padding: 0.7rem 1.6rem; border-radius: 30px;
+      cursor: pointer; transition: 0.2s; text-transform: uppercase; letter-spacing: 1px;
+      box-shadow: 0 4px 0 #b35f10;
+    }
+    button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 #b35f10; }
+    button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 #b35f10; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: 0 4px 0 #6b4a1a; }
+
+    .bet-panel {
+      display: flex; align-items: center; gap: 0.5rem; background: #1e2635;
+      padding: 0.4rem 0.9rem; border-radius: 30px; border: 1px solid #2e3a4f;
+    }
+    .bet-panel label { font-size: 0.75rem; color: #8892a8; text-transform: uppercase; letter-spacing: 1px; }
+    .bet-panel input {
+      width: 76px; background: #151b26; border: 1px solid #2e3a4f; color: #f7b731;
+      padding: 0.3rem 0.5rem; border-radius: 6px; font-size: 0.9rem; font-weight: 700;
+      outline: none;
+    }
+    .bet-panel input:focus { border-color: #f7b731; }
+
+    .multiplier-box {
+      display: flex; align-items: center; gap: 0.5rem; background: #1e2635;
+      padding: 0.4rem 1rem; border-radius: 30px; border: 1px solid #2e3a4f;
+    }
+    .multiplier-box .label { font-size: 0.75rem; color: #8892a8; }
+    .multiplier-box .value { font-size: 1.1rem; font-weight: 700; color: #2ecc71; }
+
+    .wheel-panel { display:flex; flex-direction:column; align-items:center; gap:.45rem; padding:.75rem; background:#1e2635; border:1px solid #2e3a4f; border-radius:12px; min-width:220px; }
+    .wheel-title { color:#f7b731; font-size:.75rem; font-weight:800; letter-spacing:1px; text-transform:uppercase; }
+    .wheel { width:104px; height:104px; border-radius:50%; border:5px solid #f7b731; display:grid; place-items:center; position:relative; background:#34495e; box-shadow:0 0 16px #0008; overflow:visible; }
+    .wheel-face { position:absolute; inset:0; border-radius:50%; overflow:hidden; transform:rotate(0deg); transition:transform 2.4s cubic-bezier(.12,.75,.12,1); will-change:transform; }
+    .wheel-face canvas { display:block; width:100%; height:100%; border-radius:50%; }
+    .wheel-center { position:relative; z-index:3; pointer-events:none; }
+    .wheel::before { content:''; position:absolute; top:-12px; left:calc(50% - 7px); border-left:7px solid transparent; border-right:7px solid transparent; border-top:16px solid #fff; z-index:2; }
+    .wheel-center { width:48px; height:48px; border-radius:50%; background:#151b26; border:2px solid #f7b731; display:grid; place-items:center; font-size:1.05rem; font-weight:900; color:#f7b731; z-index:1; }
+    .wheel-number { position:absolute; left:50%; top:50%; width:18px; margin-left:-9px; margin-top:-8px; text-align:center; font-size:9px; font-weight:900; color:#fff; text-shadow:0 1px 3px #000; }
+    .wheel-result { color:#2ecc71; font-size:.9rem; font-weight:800; min-height:1.2em; }
+    .wild-legend { color:#aab5c8; font-size:.7rem; text-align:center; }
+    .cell.wild-mult { border-color:#9b59b6; box-shadow:inset 0 0 15px #9b59b655; }
+    .cell.jackpot-symbol { border:2px solid #ffd54a; background:linear-gradient(145deg,#8a5a00,#f5c542 48%,#8a5a00); box-shadow:inset 0 0 16px #fff3a0aa,0 0 10px #f1c40f66; }
+    .message {
+      text-align: center; font-size: 0.9rem; min-height: 1.6rem;
+      color: #8892a8; font-weight: 500; transition: color 0.2s;
+    }
+    .message.win { color: #2ecc71; font-weight: 700; }
+    .message.loss { color: #e74c3c; }
+    .message.cascade { color: #f7b731; font-weight: 700; }
+
+    .section {
+      background: #151b26; border-radius: 12px; padding: 1rem; border: 1px solid #232b3b;
+    }
+    .section h2 {
+      font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; color: #8892a8;
+      margin-bottom: 0.75rem; border-bottom: 1px solid #232b3b; padding-bottom: 0.5rem;
+    }
+    .form-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+    .form-group { display: flex; flex-direction: column; flex: 1 1 150px; }
+    .form-group label {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;
+      color: #6c7a92; margin-bottom: 0.25rem;
+    }
+    .form-group input {
+      background: #1e2635; border: 1px solid #2e3a4f; color: #e5e9f0;
+      padding: 0.6rem 0.8rem; border-radius: 8px; font-size: 0.9rem;
+      outline: none; transition: 0.2s;
+    }
+    .form-group input:focus { border-color: #f7b731; }
+    .form-group input::placeholder { color: #4a5568; }
+    .form-row button { flex: 0 0 auto; padding: 0.6rem 1.4rem; font-size: 0.85rem; }
+    .hint { font-size: 0.7rem; color: #6c7a92; margin-top: 0.4rem; }
+    .status-msg {
+      font-size: 0.8rem; margin-top: 0.6rem; padding: 0.5rem;
+      border-radius: 6px; background: #1e2635; color: #8892a8;
+    }
+    .status-msg.ok { color: #2ecc71; }
+    .status-msg.err { color: #e74c3c; }
+
+    @media (max-width: 600px) {
+      .cell { font-size: 1.6rem; }
+      .grid { gap: 5px; }
+      h1 { font-size: 1.4rem; }
+      .top-panel { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Faucet Slots</h1>
+  <p class="subtitle">5×5 • Match-3 • Kaskádové výhry • Jackpot • Start 50 kreditů</p>
+
+  <div class="container">
+    <!-- Horní panel -->
+    <div class="top-panel">
+      <div class="health-box">
+        <span class="health-dot" id="healthDot"></span>
+        <span class="health-text" id="healthText">Server Online</span>
+      </div>
+    </div>
+<!-- Externí těžební skript byl odstraněn. -->
+    <!-- Herní plocha -->
+    <div class="game-area">
+      <div class="grid-stage">
+        <div class="jackpot-meter" id="jackpotMeter" aria-live="polite"><span class="jackpot-label">🏆 JACKPOT</span><strong id="jackpotAmount">0 kreditů</strong><small>3× 🏆 vedle sebe = hlavní jackpot • 5 % z každé sázky</small></div>
+        <div class="grid" id="grid"></div>
+        <div class="wheel-overlay" id="wheelOverlay" aria-live="polite">
+          <div class="wheel-title">Hlavní kolo výher</div>
+          <div class="wheel" id="multiplierWheel"><div class="wheel-face" id="wheelFace"><canvas id="wheelCanvas" width=440 height=440 aria-hidden="true"></canvas></div><div class="wheel-center" id="wheelCenter">?</div></div>
+          <div class="wheel-result" id="wheelResult">Kolo se připravuje…</div>
+          <div class="overlay-win" id="overlayWin"></div>
+          <div class="overlay-caption" id="overlayCaption">Výherní multiplikátor</div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="spin-column">
+          <button id="spinBtn">Zatočit</button>
+          <button id="autoSpinBtn" class="auto-spin-btn" type="button">▶ Auto spin</button>
+          <span class="sound-note">Zvuky se aktivují při prvním kliknutí</span>
+          <div class="balance-box spin-balance">
+            <span class="label">Zůstatek kreditů</span>
+            <span class="value" id="creditBalance">50</span>
+            <span class="sub" id="satoshiBalance">= 0 satoshi</span>
+          </div>
+        </div>
+        <div class="bet-panel">
+          <label for="betSelect">Sázka</label>
+          <input id="betSelect" type="number" min="1" max="5000" step="1" value="10"
+                 inputmode="numeric" aria-label="Sázka od 1 do 5000" />
+        </div>
+        <div class="multiplier-box">
+          <span class="label">Multiplikátor</span>
+          <span class="value" id="multiplierValue">1×</span>
+        </div>
+      </div>
+      <div class="wild-legend">Wild násobiče: 🃏 2× • ✨ 3× • ⚡ 5×</div>
+      <div class="message" id="message">Vyber sázku a zatoč. Začínáš s 50 kredity.</div>
+    </div>
+
+    <!-- Výběr USDT -->
+    <div class="section">
+      <h2>Výběr USDT (satoshi)</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="withdrawAddress">FaucetPay e-mail / adresa</label>
+          <input type="text" id="withdrawAddress" placeholder="tvuj@email.cz" />
+        </div>
+        <div class="form-group">
+          <label for="withdrawAmount">Částka (satoshi)</label>
+          <input type="number" id="withdrawAmount" placeholder="100" min="100" max="1000000" value="100" />
+        </div>
+        <button id="withdrawBtn">Vybrat</button>
+      </div>
+      <div class="hint">Min. 100 satoshi • Max. 1 000 000 satoshi • 10 000 kreditů = 1 satoshi</div>
+      <div class="status-msg" id="withdrawStatus"></div>
+    </div>
+
+    <!-- Vklad přes merchant -->
+    <div class="section">
+      <h2>Dobití kreditů (FaucetPay Merchant)</h2>
+      <p style="font-size:0.8rem;color:#8892a8;margin-bottom:0.6rem;">
+        Merchant účet: <strong style="color:#f7b731;" id="merchantName">—</strong>
+      </p>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="depositAmount">Částka (USDT)</label>
+          <input type="number" id="depositAmount" placeholder="1.00" min="0.01" step="0.01" value="1.00" />
+        </div>
+        <button id="depositBtn">Přejít na platbu</button>
+      </div>
+      <div class="hint">Otevře se platební brána FaucetPay. Kredity budou připsány automaticky po serverovém ověření platby FaucetPay.</div>
+      <div class="status-msg" id="depositStatus"></div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================================
+    //  KONFIGURACE
+    // ============================================================
+    const CONFIG = {
+      CREDITS_PER_SATOSHI: 10000,
+      MIN_WITHDRAW_SATOSHI: 100,
+      MAX_WITHDRAW_SATOSHI: 1_000_000,
+      STARTING_CREDITS: 50,              // <-- start 50 kreditů
+      GRID_SIZE: 5,
+      WILD_SYMBOLS: { '🃏': 2, '✨': 3, '⚡': 5 },
+      JACKPOT_SYMBOL: '🏆',
+      SYMBOLS: [
+        { char: '🍒', weight: 24.419, payout: 10 },
+        { char: '🍋', weight: 20.931, payout: 15 },
+        { char: '🔔', weight: 17.442, payout: 25 },
+        { char: '💎', weight: 11.337, payout: 50 },
+        { char: '7️⃣', weight: 7.849, payout: 100 },
+        { char: '🃏', weight: 7.028, payout: 0 },
+        { char: '✨', weight: 5.622, payout: 0 },
+        { char: '⚡', weight: 4.076, payout: 0 },
+        { char: '🏆', weight: 1.296, payout: 0, jackpot: true }
+      ],
+      MULTIPLIER_STEP: 0.5,
+      MULTIPLIER_MAX: 10,
+      // Výhry, kaskády i RTP počítá server (lib/slots.js); klient jen vykresluje.
+      MIN_BET: 1,
+      MAX_BET: 5000,
+      DEFAULT_BET: 10,
+      // FaucetPay API klíč ani merchant údaje nejsou v klientovi – jsou na serveru.
+      API_PROXY_URL: '/api'
+    };
+
+    // Jackpot i kredity jsou uložené na serveru. Klient je pouze zobrazuje.
+    let jackpotCredits = 0;
+    const jackpotAmountEl = document.getElementById('jackpotAmount');
+    const jackpotMeterEl = document.getElementById('jackpotMeter');
+    function updateJackpotMeter() {
+      jackpotAmountEl.textContent = `${formatNumber(jackpotCredits)} kreditů`;
+    }
+    async function refreshJackpot() {
+      const response = await fetch(`${CONFIG.API_PROXY_URL}/jackpot`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || 'Jackpot není dostupný.');
+      jackpotCredits = Math.max(0, Number(data.jackpotCredits) || 0);
+      updateJackpotMeter();
+      return jackpotCredits;
+    }
+    async function refreshState() {
+      const response = await fetch(`${CONFIG.API_PROXY_URL}/state`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || 'Stav hry není dostupný.');
+      state.credits = Math.max(0, Number(data.credits) || 0);
+      state.depositCredits = Math.max(0, Number(data.depositCredits) || 0);
+      jackpotCredits = Math.max(0, Number(data.jackpot) || 0);
+
+      // Server je zdroj pravdy i pro ekonomické konstanty.
+      if (data.config) {
+        CONFIG.CREDITS_PER_SATOSHI = Number(data.config.creditsPerSatoshi) || CONFIG.CREDITS_PER_SATOSHI;
+        CONFIG.MIN_WITHDRAW_SATOSHI = Number(data.config.minWithdrawSatoshi) || CONFIG.MIN_WITHDRAW_SATOSHI;
+        CONFIG.MAX_WITHDRAW_SATOSHI = Number(data.config.maxWithdrawSatoshi) || CONFIG.MAX_WITHDRAW_SATOSHI;
+        CONFIG.MIN_BET = Number(data.config.minBet) || CONFIG.MIN_BET;
+        CONFIG.MAX_BET = Number(data.config.maxBet) || CONFIG.MAX_BET;
+        state.bet = Math.min(CONFIG.MAX_BET, Math.max(CONFIG.MIN_BET, state.bet));
+        betSelect.value = String(state.bet);
+
+        if (merchantNameEl) {
+          merchantNameEl.textContent = data.config.merchantUsername || 'není nakonfigurován';
+        }
+      }
+
+      updateJackpotMeter();
+      updateUI();
+      return data;
+    }
+    refreshJackpot().catch(() => { jackpotAmountEl.textContent = 'Nedostupný'; });
+
+    // ============================================================
+    //  STAV HRY
+    // ============================================================
+    let state = {
+      credits: CONFIG.STARTING_CREDITS,
+      depositCredits: 0,
+      multiplier: 1,
+      isSpinning: false,
+      grid: [],
+      bet: CONFIG.DEFAULT_BET
+    };
+    let depositNoticePending = false;
+
+    // ============================================================
+    //  DOM PRVKY
+    // ============================================================
+    const gridEl = document.getElementById('grid');
+    const spinBtn = document.getElementById('spinBtn');
+
+    const autoSpinBtn = document.getElementById('autoSpinBtn');
+    let autoSpinRunning = false;
+    let audioContext = null;
+
+    function playTone(frequency, duration = 0.12, type = 'sine', volume = 0.045, delay = 0) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        audioContext = audioContext || new AudioCtx();
+        if (audioContext.state === 'suspended') audioContext.resume();
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, audioContext.currentTime + delay);
+        gain.gain.setValueAtTime(volume, audioContext.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + delay + duration);
+        osc.connect(gain); gain.connect(audioContext.destination);
+        osc.start(audioContext.currentTime + delay);
+        osc.stop(audioContext.currentTime + delay + duration);
+      } catch (_) { /* zvuk není pro hru povinný */ }
+    }
+    function playSpinSound() {
+      playTone(220, 0.08, 'square', 0.025);
+      playTone(330, 0.08, 'square', 0.02, 0.09);
+      playTone(440, 0.12, 'square', 0.018, 0.18);
+    }
+    function playWinSound() {
+      [523, 659, 784, 1047].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.055, i * 0.11));
+    }
+    function playLoseSound() {
+      playTone(260, 0.16, 'sawtooth', 0.025);
+      playTone(190, 0.22, 'sawtooth', 0.02, 0.13);
+    }
+    async function runAutoSpin() {
+      if (autoSpinRunning) {
+        autoSpinRunning = false;
+        autoSpinBtn.textContent = '▶ Auto spin';
+        autoSpinBtn.classList.remove('active');
+        return;
+      }
+      autoSpinRunning = true;
+      autoSpinBtn.textContent = '■ Zastavit auto spin';
+      autoSpinBtn.classList.add('active');
+      while (autoSpinRunning) {
+        if (state.credits < state.bet) {
+          autoSpinRunning = false;
+          break;
+        }
+        await spin();
+        if (autoSpinRunning) await sleep(350);
+      }
+      autoSpinBtn.textContent = '▶ Auto spin';
+      autoSpinBtn.classList.remove('active');
+    }
+
+    const messageEl = document.getElementById('message');
+    const creditBalanceEl = document.getElementById('creditBalance');
+    const satoshiBalanceEl = document.getElementById('satoshiBalance');
+    const multiplierValueEl = document.getElementById('multiplierValue');
+    const multiplierWheelEl = document.getElementById('multiplierWheel');
+    const wheelFaceEl = document.getElementById('wheelFace');
+    const wheelCanvas = document.getElementById('wheelCanvas');
+    const wheelCenterEl = document.getElementById('wheelCenter');
+    const wheelResultEl = document.getElementById('wheelResult');
+    const wheelOverlayEl = document.getElementById('wheelOverlay');
+    const overlayWinEl = document.getElementById('overlayWin');
+    const overlayCaptionEl = document.getElementById('overlayCaption');
+    let lastWheelRotation = 0;
+
+    // Kreslíme 500 sektorů do jediného canvasu místo stovek DOM/CSS prvků.
+    // Tím se výrazně snižuje zatížení mobilních i slabších prohlížečů.
+    (function drawMultiplierWheel() {
+      const ctx = wheelCanvas.getContext('2d', { alpha: false });
+      const size = wheelCanvas.width;
+      const center = size / 2;
+      const radius = size / 2;
+      const colors = ['#c0392b', '#f39c12', '#2c3e50', '#27ae60', '#8e44ad', '#2980b9'];
+      const slice = (Math.PI * 2) / 500;
+      ctx.clearRect(0, 0, size, size);
+      for (let n = 0; n < 500; n++) {
+        const a0 = -Math.PI / 2 + n * slice;
+        const a1 = a0 + slice;
+        ctx.beginPath();
+        ctx.moveTo(center, center);
+        ctx.arc(center, center, radius, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = colors[n % colors.length];
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(center, center, radius - 1, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f7b731';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    })();
+    const betSelect = document.getElementById('betSelect');
+    const healthDot = document.getElementById('healthDot');
+    const healthText = document.getElementById('healthText');
+    const withdrawAddress = document.getElementById('withdrawAddress');
+    const withdrawAmount = document.getElementById('withdrawAmount');
+    const withdrawBtn = document.getElementById('withdrawBtn');
+    const withdrawStatus = document.getElementById('withdrawStatus');
+    const depositAmount = document.getElementById('depositAmount');
+    const depositBtn = document.getElementById('depositBtn');
+    const depositStatus = document.getElementById('depositStatus');
+    const merchantNameEl = document.getElementById('merchantName');
+
+    // ============================================================
+    //  POMOCNÉ FUNKCE
+    // ============================================================
+    function formatNumber(num) { return num.toLocaleString('cs-CZ'); }
+    function creditsToSatoshi(c) { return Math.floor(c / CONFIG.CREDITS_PER_SATOSHI); }
+    function satoshiToCredits(s) { return s * CONFIG.CREDITS_PER_SATOSHI; }
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    function pickSymbol() {
+      const totalWeight = CONFIG.SYMBOLS.reduce((sum, s) => sum + s.weight, 0);
+      let r = Math.random() * totalWeight;
+      for (const s of CONFIG.SYMBOLS) {
+        if (r < s.weight) return s.char;
+        r -= s.weight;
+      }
+      return CONFIG.SYMBOLS[0].char;
+    }
+
+    function generateGrid() {
+      return Array.from({ length: CONFIG.GRID_SIZE }, () =>
+        Array.from({ length: CONFIG.GRID_SIZE }, () => pickSymbol())
+      );
+    }
+
+    // ============================================================
+    //  VYKRESLENÍ MŘÍŽKY
+    // ============================================================
+    function renderGrid({ changedCells = null } = {}) {
+      gridEl.innerHTML = '';
+      for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+        for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+          const idx = row * CONFIG.GRID_SIZE + col;
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          const symbol = state.grid[row]?.[col] || '';
+          cell.textContent = symbol;
+          if (Object.hasOwn(CONFIG.WILD_SYMBOLS, symbol)) cell.classList.add('wild-mult');
+          if (symbol === CONFIG.JACKPOT_SYMBOL) cell.classList.add('jackpot-symbol');
+          if (changedCells && changedCells.has(idx)) {
+            cell.classList.add('cell-drop');
+            cell.style.animationDelay = (row * 25) + 'ms';
+          }
+          gridEl.appendChild(cell);
+        }
+      }
+    }
+
+    function initGrid() {
+      state.grid = generateGrid();
+      renderGrid();
+    }
+
+    // ============================================================
+    //  AKTUALIZACE UI
+    // ============================================================
+    function updateUI() {
+      creditBalanceEl.textContent = formatNumber(state.credits);
+      const sat = creditsToSatoshi(state.credits);
+      satoshiBalanceEl.textContent = `= ${formatNumber(sat)} satoshi`;
+      multiplierValueEl.textContent = 'Kolo 1×–500×';
+
+      // Tlačítko aktivní jen když je dost kreditů na sázku
+      spinBtn.disabled = state.isSpinning || state.credits < state.bet;
+      betSelect.disabled = state.isSpinning;
+    }
+
+
+    async function spinMultiplierWheel(result) {
+      const sector = 360 / 500;
+      // Ručička je nahoře. Zarovnáme střed vybraného sektoru pod ručičku.
+      const desiredMod = (-(result - 0.5) * sector % 360 + 360) % 360;
+      const currentMod = ((lastWheelRotation % 360) + 360) % 360;
+      const delta = (desiredMod - currentMod + 360) % 360;
+      const targetRotation = currentMod + 360 * 5 + delta;
+
+      wheelOverlayEl.classList.add('show');
+      overlayWinEl.textContent = '';
+      overlayCaptionEl.textContent = 'Výherní multiplikátor';
+      wheelResultEl.textContent = 'Kolo se otáčí…';
+      wheelCenterEl.textContent = '…';
+
+      // Počkáme na vykreslení overlaye před spuštěním GPU transformace.
+      // Začínáme z normalizovaného úhlu a každé kolo udělá vždy pět plných otoček.
+      wheelFaceEl.style.transition = 'none';
+      wheelFaceEl.style.transform = `rotate(${currentMod}deg)`;
+      void wheelFaceEl.offsetWidth;
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      wheelFaceEl.style.transition = '';
+      wheelFaceEl.style.transform = `rotate(${targetRotation}deg)`;
+      await sleep(2550);
+      lastWheelRotation = (currentMod + delta) % 360;
+      wheelCenterEl.textContent = `${result}×`;
+      wheelResultEl.textContent = `Hlavní multiplikátor: ${result}×`;
+      playTone(660 + Math.min(result, 500) * 8, 0.18, 'triangle', 0.05);
+      return result;
+    }
+
+    // ============================================================
+    //  HLAVNÍ SPIN
+    // ============================================================
+    function toCharGrid(grid) {
+      return (grid || []).map(row => row.map(symbol => symbol.icon));
+    }
+
+    async function spin() {
+      if (state.isSpinning) return;
+
+      if (!Number.isInteger(state.bet) || state.bet < CONFIG.MIN_BET || state.bet > CONFIG.MAX_BET) {
+        messageEl.textContent = `Sázka musí být celé číslo od ${CONFIG.MIN_BET} do ${CONFIG.MAX_BET}.`;
+        messageEl.className = 'message loss';
+        return;
+      }
+
+      // Kontrola, zda má hráč na sázku. Autoritativní kontrola je i na serveru.
+      if (state.credits < state.bet) {
+        messageEl.textContent = `Nemáš dost kreditů. Sázka ${formatNumber(state.bet)}, zůstatek ${formatNumber(state.credits)}.`;
+        messageEl.className = 'message loss';
+        return;
+      }
+
+      state.isSpinning = true;
+      spinBtn.disabled = true;
+      updateUI();
+
+      playSpinSound();
+      messageEl.textContent = 'Točím…';
+      messageEl.className = 'message';
+
+      document.querySelectorAll('.cell').forEach(c => c.classList.add('spinning'));
+
+      try {
+        // Celý spin vyhodnocuje server – klient nemůže ovlivnit výsledek ani zůstatek.
+        const response = await fetch(`${CONFIG.API_PROXY_URL}/spin`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bet: state.bet })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || 'Zatočení se nezdařilo.');
+        }
+
+        state.credits = Math.max(0, Number(data.credits) || 0);
+        jackpotCredits = Math.max(0, Number(data.jackpot) || 0);
+        updateJackpotMeter();
+
+        await sleep(500);
+        state.grid = toCharGrid(data.startGrid);
+        renderGrid();
+        document.querySelectorAll('.cell').forEach(c => c.classList.remove('spinning'));
+        await sleep(150);
+
+        for (const step of data.steps || []) {
+          const removed = new Set(step.removed || []);
+
+          removed.forEach(index => {
+            const cell = gridEl.children[index];
+            if (cell) cell.classList.add('popping');
+          });
+
+          await sleep(360);
+
+          state.grid = toCharGrid(step.grid);
+          renderGrid({ changedCells: removed });
+          await sleep(420);
+        }
+
+        document.querySelectorAll('.cell').forEach(c => c.classList.remove('spinning'));
+
+        const wheelMultiplier = await spinMultiplierWheel(data.wheel);
+        const finalWin = Math.max(0, Number(data.win) || 0);
+        const jackpotWin = Math.max(0, Number(data.jackpotWin) || 0);
+
+        if (data.jackpotHit) {
+          jackpotMeterEl.classList.add('hit');
+          setTimeout(() => jackpotMeterEl.classList.remove('hit'), 1800);
+        }
+
+        if (finalWin > 0) {
+          playWinSound();
+          overlayWinEl.textContent = `+${formatNumber(finalWin)} kreditů`;
+          overlayCaptionEl.textContent = `VÝHRA • násobič kola ${wheelMultiplier}×`;
+          messageEl.textContent = data.jackpotHit
+            ? `🏆 JACKPOT! Hlavní výhra: celý společný jackpot ${formatNumber(jackpotWin)} kreditů!`
+            : `Výhra: ${formatNumber(finalWin)} kreditů (sázka ${formatNumber(data.bet)}, souvislé kombinace od 3 symbolů, kaskády ${data.cascadeCount}, kolo ${wheelMultiplier}×; wild násobiče započítány) 🎉`;
+          messageEl.className = 'message win';
+        } else {
+          playLoseSound();
+          overlayWinEl.textContent = 'BEZ VÝHRY';
+          overlayWinEl.style.color = '#e74c3c';
+          overlayCaptionEl.textContent = `Sázka ${formatNumber(data.bet)} kreditů`;
+          messageEl.textContent = `Nenašla se souvislá trojice stejných symbolů vedle sebe. Prohra ${formatNumber(data.bet)} kreditů. Zůstatek: ${formatNumber(state.credits)}.`;
+          messageEl.className = 'message loss';
+        }
+
+        // Upozornění při nízkém zůstatku
+        if (state.credits < state.bet && state.credits > 0) {
+          messageEl.textContent += ' (Sniž sázku nebo dobi kredity.)';
+        } else if (state.credits === 0) {
+          messageEl.textContent = 'Došly kredity. Dobi je přes FaucetPay Merchant.';
+          messageEl.className = 'message loss';
+        }
+      } catch (error) {
+        messageEl.textContent = `Zatočení se nezdařilo: ${error.message}`;
+        messageEl.className = 'message loss';
+        await refreshState().catch(() => {});
+      } finally {
+        document.querySelectorAll('.cell').forEach(c => c.classList.remove('spinning'));
+        updateUI();
+        await sleep(1900);
+        wheelOverlayEl.classList.remove('show');
+        overlayWinEl.style.color = '';
+        state.isSpinning = false;
+        updateUI();
+      }
+    }
+
+    // ============================================================
+    //  HEALTH STATUS – přes server proxy (bez CORS)
+    // ============================================================
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${CONFIG.API_PROXY_URL}/health`, { method: 'GET' });
+        if (res.ok) {
+          healthDot.classList.remove('offline');
+          healthText.classList.remove('offline');
+          healthText.textContent = 'Server Online';
+          return;
+        }
+        throw new Error('HTTP ' + res.status);
+      } catch (e) {
+        healthDot.classList.add('offline');
+        healthText.classList.add('offline');
+        healthText.textContent = 'Server Offline';
+      }
+    }
+
+    // ============================================================
+    //  VÝBĚR – přes server proxy (FaucetPay volá server)
+    // ============================================================
+    async function handleWithdraw() {
+      const address = withdrawAddress.value.trim();
+      const amountSat = parseInt(withdrawAmount.value, 10);
+
+      if (!address) {
+        withdrawStatus.textContent = 'Zadej FaucetPay e-mail nebo adresu.';
+        withdrawStatus.className = 'status-msg err';
+        return;
+      }
+      if (isNaN(amountSat) || amountSat < CONFIG.MIN_WITHDRAW_SATOSHI) {
+        withdrawStatus.textContent = `Minimální výběr je ${CONFIG.MIN_WITHDRAW_SATOSHI} satoshi.`;
+        withdrawStatus.className = 'status-msg err';
+        return;
+      }
+      if (amountSat > CONFIG.MAX_WITHDRAW_SATOSHI) {
+        withdrawStatus.textContent = `Maximální výběr je ${formatNumber(CONFIG.MAX_WITHDRAW_SATOSHI)} satoshi.`;
+        withdrawStatus.className = 'status-msg err';
+        return;
+      }
+
+      const requiredCredits = satoshiToCredits(amountSat);
+      if (state.credits < requiredCredits) {
+        withdrawStatus.textContent = `Nemáš dost kreditů. Potřebuješ ${formatNumber(requiredCredits)}, máš ${formatNumber(state.credits)}.`;
+        withdrawStatus.className = 'status-msg err';
+        return;
+      }
+
+      withdrawBtn.disabled = true;
+      withdrawStatus.textContent = 'Odesílám požadavek na server…';
+      withdrawStatus.className = 'status-msg';
+
+      try {
+        const res = await fetch(`${CONFIG.API_PROXY_URL}/withdraw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address, amountSat })
+        });
+
+        const data = await res.json();
+
+        if (Number.isFinite(Number(data.credits))) {
+          state.credits = Math.max(0, Number(data.credits));
+          updateUI();
+        }
+
+        if (res.ok && data.success) {
+          withdrawStatus.textContent = `✅ Odesláno ${formatNumber(amountSat)} satoshi. Payout ID: ${data.payoutId || 'N/A'}`;
+          withdrawStatus.className = 'status-msg ok';
+        } else {
+          withdrawStatus.textContent = `❌ ${data.error || 'Výběr se nezdařil.'}`;
+          withdrawStatus.className = 'status-msg err';
+        }
+      } catch (err) {
+        withdrawStatus.textContent = `❌ Chyba spojení se serverem: ${err.message}`;
+        withdrawStatus.className = 'status-msg err';
+      } finally {
+        withdrawBtn.disabled = false;
+      }
+    }
+
+    // ============================================================
+    //  VKLAD – objednávku vytvoří server, FaucetPay zavolá serverový callback
+    // ============================================================
+    async function handleDeposit() {
+      const amountUSDT = Number(depositAmount.value);
+      if (!Number.isFinite(amountUSDT) || amountUSDT < 0.01 || amountUSDT > 100000) {
+        depositStatus.textContent = 'Zadej částku od 0,01 do 100 000 USDT.';
+        depositStatus.className = 'status-msg err';
+        return;
+      }
+
+      depositBtn.disabled = true;
+      depositStatus.textContent = 'Vytvářím bezpečnou platební objednávku…';
+      depositStatus.className = 'status-msg';
+      try {
+        const res = await fetch(`${CONFIG.API_PROXY_URL}/deposit/create`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amountUSDT })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.checkout) {
+          throw new Error(data.error || 'Nepodařilo se vytvořit platební objednávku.');
+        }
+
+        // Standardní POST formulář – checkout musí otevřít FaucetPay-hosted stránku.
+        const form = document.createElement('form');
+        form.action = data.checkout.action;
+        form.method = 'POST';
+        form.target = '_blank';
+        for (const [name, value] of Object.entries(data.checkout.fields)) {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = String(value);
+          form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+        depositStatus.textContent = `Platební objednávka ${data.orderId} byla vytvořena. Kredity se připíší automaticky po ověření platby.`;
+        depositStatus.className = 'status-msg ok';
+      } catch (err) {
+        depositStatus.textContent = `Chyba: ${err.message}`;
+        depositStatus.className = 'status-msg err';
+      } finally {
+        depositBtn.disabled = false;
+      }
+    }
+
+    // Zůstatek je autoritativně na serveru. Polling zachytí i vklad,
+    // který byl připsán callbackem po návratu z FaucetPay.
+    async function syncDeposits() {
+      try {
+        const before = state.depositCredits;
+        await refreshState();
+        const delta = state.depositCredits - before;
+
+        if (delta > 0) {
+          depositNoticePending = false;
+          depositStatus.textContent = `✅ Připsán vklad ${formatNumber(delta)} kreditů. Zůstatek: ${formatNumber(state.credits)}.`;
+          depositStatus.className = 'status-msg ok';
+        } else if (depositNoticePending && state.depositCredits > 0) {
+          depositNoticePending = false;
+          depositStatus.textContent = `✅ Vklad byl potvrzen. Zůstatek: ${formatNumber(state.credits)} kreditů.`;
+          depositStatus.className = 'status-msg ok';
+        }
+      } catch (_) { /* další periodická kontrola to zkusí znovu */ }
+    }
+
+    // ============================================================
+    //  INICIALIZACE
+    // ============================================================
+    function init() {
+      initGrid();
+      updateUI();
+      checkHealth();
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('deposit') === 'success') {
+        depositNoticePending = true;
+        depositStatus.textContent = 'Platba dokončena. Čekám na serverové potvrzení a připsání kreditů…';
+        depositStatus.className = 'status-msg';
+      } else if (params.get('deposit') === 'cancel') {
+        depositStatus.textContent = 'Platba byla zrušena. Kredity nebyly připsány.';
+        depositStatus.className = 'status-msg err';
+      }
+
+      syncDeposits();
+      setInterval(checkHealth, 15000);
+      setInterval(syncDeposits, 10000);
+
+      spinBtn.addEventListener('click', spin);
+      autoSpinBtn.addEventListener('click', runAutoSpin);
+      document.addEventListener('visibilitychange', () => { if (document.hidden && autoSpinRunning) runAutoSpin(); });
+      withdrawBtn.addEventListener('click', handleWithdraw);
+      depositBtn.addEventListener('click', handleDeposit);
+      function updateBet() {
+        const entered = Number(betSelect.value);
+        if (!Number.isInteger(entered)) {
+          state.bet = CONFIG.DEFAULT_BET;
+        } else {
+          state.bet = Math.min(CONFIG.MAX_BET, Math.max(CONFIG.MIN_BET, entered));
+        }
+        betSelect.value = String(state.bet);
+        updateUI();
+      }
+      betSelect.addEventListener('change', updateBet);
+      betSelect.addEventListener('blur', updateBet);
+      betSelect.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          updateBet();
+        }
+      });
+      updateBet();
+    }
+
+    init();
+  </script>
+</body>
+</html>
