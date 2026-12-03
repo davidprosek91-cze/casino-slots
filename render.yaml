@@ -8,6 +8,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
+    rootDirectory: "."
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
