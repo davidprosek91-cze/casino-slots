@@ -338,7 +338,7 @@
       MULTIPLIER_MAX: 10,
       // Výhry, kaskády i RTP počítá server (lib/slots.js); klient jen vykresluje.
       MIN_BET: 1,
-      MAX_BET: 5000,
+      MAX_BET: 100000,
       DEFAULT_BET: 10,
       // FaucetPay API klíč ani merchant údaje nejsou v klientovi – jsou na serveru.
       API_PROXY_URL: '/api'
@@ -652,7 +652,13 @@
           body: JSON.stringify({ bet: state.bet })
         });
 
-        const data = await response.json();
+        let data;
+        try {
+          data = await response.json();
+        } catch (jsonError) {
+          // Server vrátil nevalidní JSON nebo prázdnou odpověď
+          throw new Error('Server neodpovídá správně. Zkuste to prosím znovu.');
+        }
 
         if (!response.ok || !data.success) {
           throw new Error(data.error || 'Zatočení se nezdařilo.');
