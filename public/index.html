@@ -260,6 +260,10 @@
             <span class="value" id="creditBalance">50</span>
             <span class="sub" id="satoshiBalance">= 0 satoshi</span>
           </div>
+          <div class="visitor-counter">
+            <span class="label">Návštěvníků</span>
+            <span class="value" id="visitorCount">0</span>
+          </div>
         </div>
         <div class="bet-panel">
           <label for="betSelect">Sázka</label>
@@ -391,13 +395,17 @@
     // ============================================================
     //  STAV HRY
     // ============================================================
+    // ============================================================
+    //  STAV HRY
+    // ============================================================
     let state = {
       credits: CONFIG.STARTING_CREDITS,
       depositCredits: 0,
       multiplier: 1,
       isSpinning: false,
       grid: [],
-      bet: CONFIG.DEFAULT_BET
+      bet: CONFIG.DEFAULT_BET,
+      totalVisitors: 0
     };
     let depositNoticePending = false;
 
@@ -465,6 +473,7 @@
     const messageEl = document.getElementById('message');
     const creditBalanceEl = document.getElementById('creditBalance');
     const satoshiBalanceEl = document.getElementById('satoshiBalance');
+    const visitorCountEl = document.getElementById('visitorCount');
     const multiplierValueEl = document.getElementById('multiplierValue');
     const multiplierWheelEl = document.getElementById('multiplierWheel');
     const wheelFaceEl = document.getElementById('wheelFace');
@@ -573,6 +582,12 @@
       creditBalanceEl.textContent = formatNumber(state.credits);
       const sat = creditsToSatoshi(state.credits);
       satoshiBalanceEl.textContent = `= ${formatNumber(sat)} satoshi`;
+      visitorCountEl.textContent = formatNumber(state.totalVisitors);
+
+      // Tlačítko aktivní jen když je dost kreditů na sázku
+      spinBtn.disabled = state.isSpinning || state.credits < state.bet;
+      betSelect.disabled = state.isSpinning;
+    }
       multiplierValueEl.textContent = 'Kolo 1×–500×';
 
       // Tlačítko aktivní jen když je dost kreditů na sázku
@@ -655,13 +670,17 @@
         let data;
         try {
           data = await response.json();
-        } catch (jsonError) {
-          // Server vrátil nevalidní JSON nebo prázdnou odpověď
-          throw new Error('Server neodpovídá správně. Zkuste to prosím znovu.');
+        } catch {
+          // Server neodal validní JSON – zkontrolujme HTTP status
+          if (!response.ok) {
+            throw new Error(`Server chyba ${response.status}: ${response.statusText}`);
+          }
+          throw new Error('Server neodal data.');
         }
 
         if (!response.ok || !data.success) {
-          throw new Error(data.error || 'Zatočení se nezdařilo.');
+          const errMsg = data?.error || 'Neznámá chyba';
+          throw new Error(`Spin selhal: ${errMsg}`);
         }
 
         state.credits = Math.max(0, Number(data.credits) || 0);
@@ -892,6 +911,18 @@
       } catch (_) { /* další periodická kontrola to zkusí znovu */ }
     }
 
+    // Získání počtu návštěvníků ze serveru
+    async function refreshVisitors() {
+      try {
+        const response = await fetch(`${CONFIG.API_PROXY_URL}/state`, { cache: 'no-store' });
+        const data = await response.json();
+        if (response.ok && data.success) {
+          state.totalVisitors = data.totalVisitors || 0;
+          updateUI();
+        }
+      } catch (_) { /* návštěvní counter selhal, zkusíme to příště */ }
+    }
+
     // ============================================================
     //  INICIALIZACE
     // ============================================================
@@ -913,6 +944,7 @@
       syncDeposits();
       setInterval(checkHealth, 15000);
       setInterval(syncDeposits, 10000);
+      setInterval(refreshVisitors, 30000); // Refresh visitors every 30 seconds
 
       spinBtn.addEventListener('click', spin);
       autoSpinBtn.addEventListener('click', runAutoSpin);

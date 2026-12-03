@@ -131,21 +131,19 @@ async function initDatabase() {
     CREATE TABLE IF NOT EXISTS game_state (
       id INTEGER PRIMARY KEY,
       jackpot BIGINT NOT NULL DEFAULT ${CONFIG.jackpotSeed},
-      jackpot_centi BIGINT NOT NULL DEFAULT ${CONFIG.jackpotSeed * JACKPOT_SCALE}
+      jackpot_centi BIGINT NOT NULL DEFAULT ${CONFIG.jackpotSeed * JACKPOT_SCALE},
+      total_visitors BIGINT NOT NULL DEFAULT 0
     );
 
     ALTER TABLE game_state
-      ADD COLUMN IF NOT EXISTS jackpot_centi BIGINT;
+      ADD COLUMN IF NOT EXISTS total_visitors BIGINT;
 
     UPDATE game_state
-    SET jackpot_centi = COALESCE(jackpot_centi, jackpot * ${JACKPOT_SCALE}, ${CONFIG.jackpotSeed * JACKPOT_SCALE})
-    WHERE id = 1 AND jackpot_centi IS NULL;
+    SET total_visitors = COALESCE(total_visitors, 0)
+    WHERE id = 1 AND total_visitors IS NULL;
 
-    ALTER TABLE game_state
-      ALTER COLUMN jackpot_centi SET NOT NULL;
-
-    INSERT INTO game_state (id, jackpot, jackpot_centi)
-    VALUES (1, ${CONFIG.jackpotSeed}, ${CONFIG.jackpotSeed * JACKPOT_SCALE})
+    INSERT INTO game_state (id, jackpot, jackpot_centi, total_visitors)
+    VALUES (1, ${CONFIG.jackpotSeed}, ${CONFIG.jackpotSeed * JACKPOT_SCALE}, 0)
     ON CONFLICT (id) DO NOTHING;
 
     CREATE TABLE IF NOT EXISTS ledger (
@@ -315,8 +313,8 @@ app.get('/api/state', async (req, res) => {
   try {
     const player = await getOrCreatePlayer(req);
 
-    const [jackpotResult, onlineResult, depositsResult] = await Promise.all([
-      pool.query('SELECT jackpot_centi FROM game_state WHERE id = 1'),
+    const [jackpotResult, onlineResult, depositsResult, visitorResult] = await Promise.all([
+      pool.query('SELECT jackpot_centi, total_visitors FROM game_state WHERE id = 1'),
       pool.query(
         `SELECT COUNT(*)::int AS count
          FROM players
@@ -327,8 +325,18 @@ app.get('/api/state', async (req, res) => {
          FROM deposits
          WHERE player_id = $1 AND status = 'paid'`,
         [player.id]
+      ),
+      pool.query(
+        `SELECT total_visitors FROM game_state WHERE id = 1`
       )
     ]);
+
+    // Increase total visitors if this is a new player
+    if (visitorResult.rows[0].total_visitors === 0) {
+      await pool.query(
+        `UPDATE game_state SET total_visitors = total_visitors + 1 WHERE id = 1`
+      );
+    }
 
     res.json({
       success: true,
@@ -336,6 +344,7 @@ app.get('/api/state', async (req, res) => {
       depositCredits: Number(depositsResult.rows[0].total),
       jackpot: Number(jackpotResult.rows[0].jackpot_centi) / JACKPOT_SCALE,
       online: onlineResult.rows[0].count,
+      totalVisitors: Number(visitorResult.rows[0].total_visitors),
       config: publicConfig()
     });
   } catch (error) {
